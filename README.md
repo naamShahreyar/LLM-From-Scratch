@@ -94,6 +94,8 @@ LoRA fine-tuning improved ROUGE-1 by **+0.22** absolute. The fine-tuned model ou
 
 Full-parameter supervised fine-tuning (SFT) on [SODA](https://huggingface.co/datasets/allenai/soda) (1.19M synthetic everyday dialogues) to turn the story model into a conversational model. See [`Notebooks/09_chat_sft.ipynb`](Notebooks/09_chat_sft.ipynb).
 
+**🤗 Model on Hugging Face:** [Shahreyar/chat-sft-70m](https://huggingface.co/Shahreyar/chat-sft-70m), with weights in safetensors, the tokenizer and loading code.
+
 **Why SODA:** among the chat datasets tested, its vocabulary was the closest to TinyStories under our tokenizer: 1.33 tokens/word, against 1.14 for TinyStories and 2.20 for SmolTalk. Every sampled dialogue fits in the 512-token context.
 
 ### Chat format
@@ -137,7 +139,21 @@ The notebook chooses these settings from the GPU, so the same notebook runs unch
 
 The pretrained model answers and then continues into a TinyStories story. After 50 SFT steps it answers in turn and stops by itself. It doesn't yet keep track of the conversation, though: told *"His name is Max"*, it asks *"What's his name?"*.
 
-**A100 run (200k dialogues):** in progress.
+**A100 run** (200k dialogues, 2 epochs, 12.8 min, 16 GB peak): best val loss **1.766**.
+
+The same scripted conversation with the same seed, prototype against the A100 model:
+
+| You | Laptop prototype | A100 model |
+|---|---|---|
+| I just got a new puppy. | What kind of puppy do you want? | What kind of puppy is it? |
+| His name is Max. What should I teach him first? | Sure! What's his name? | Well, the first step is to meet Max and we have to be very careful. First, you bring him to the vet's house and give him a treatment… |
+| I'm nervous about my exam tomorrow. | Don't be nervous about it, Tamiel's mom. You would do great on your exam. | Don't be nervous, you'll do fine. You're going to do great. |
+| What do you like to do on weekends? | I like to cook and have fun. | I like to read, go on hikes, and spend time with my friends. |
+
+Ten times more data fixed the obvious failures. The model now keeps track of the conversation (it uses Max's name and answers the question) and no longer calls the user by SODA character names. Some limits remain:
+- **It loses track over several turns.** It later suggests naming the already-named puppy.
+- **Role confusion.** It occasionally talks like a shopkeeper.
+- **No world knowledge.** 70M parameters pretrained on children's stories can't learn facts or jokes from SFT alone.
 
 ## Setup
 
