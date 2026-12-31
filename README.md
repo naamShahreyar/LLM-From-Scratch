@@ -27,7 +27,7 @@ tokenizer/      Custom BPE tokenizer
 model/          Transformer architecture (attention, FFN, blocks, LLM)
 data/           Dataset and dataloader
 training/       Trainer, LR schedule, checkpointing, plotting
-Notebooks/      Experiment notebooks (tokenizer → dataset → attention → LLM → pretraining → eval → LoRA → chat SFT)
+Notebooks/      Experiment notebooks (tokenizer → dataset → attention → LLM → pretraining → eval → LoRA → chat SFT → chat)
 train.py        Training script
 ```
 
@@ -154,6 +154,22 @@ Ten times more data fixed the obvious failures. The model now keeps track of the
 - **It loses track over several turns.** It later suggests naming the already-named puppy.
 - **Role confusion.** It occasionally talks like a shopkeeper.
 - **No world knowledge.** 70M parameters pretrained on children's stories can't learn facts or jokes from SFT alone.
+
+### Chat with it
+
+[`Notebooks/10_chat.ipynb`](Notebooks/10_chat.ipynb) loads the model from [Hugging Face](https://huggingface.co/Shahreyar/chat-sft-70m), or from a local `.pt` / `.safetensors` checkpoint, and gives you:
+- **`ask("...")`** for quick one-off questions;
+- **an interactive chat loop** that keeps the conversation history, with `reset` to start over and `quit` to stop;
+- **adjustable generation settings** (temperature, top-k, reply length).
+
+It runs on a CPU, and on a GPU if you have one.
+
+A real conversation shows both sides of the model. It's fluent and keeps a consistent persona, but has no knowledge behind it:
+
+> **You:** who are you?<br>
+> **Bot:** I'm a writer myself.<br>
+> **You:** name some books you know<br>
+> **Bot:** That would be great!
 
 ## Setup
 
