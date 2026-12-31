@@ -27,7 +27,7 @@ tokenizer/      Custom BPE tokenizer
 model/          Transformer architecture (attention, FFN, blocks, LLM)
 data/           Dataset and dataloader
 training/       Trainer, LR schedule, checkpointing, plotting
-Notebooks/      Experiment notebooks (tokenizer → dataset → attention → LLM → pretraining → eval)
+Notebooks/      Experiment notebooks (tokenizer → dataset → attention → LLM → pretraining → eval → LoRA → chat SFT)
 train.py        Training script
 ```
 
@@ -89,6 +89,55 @@ Fine-tuned on [DialogSum](https://huggingface.co/datasets/knkarthick/dialogsum) 
 | Flan-T5 + LoRA (reference) | 0.422 | 0.174 | 0.337 |
 
 LoRA fine-tuning improved ROUGE-1 by **+0.22** absolute. The fine-tuned model outperforms Flan-T5 zero-shot on ROUGE-1 and ROUGE-L despite being pretrained only on TinyStories.
+
+## Chat Fine-Tuning (Full SFT)
+
+Full-parameter supervised fine-tuning (SFT) on [SODA](https://huggingface.co/datasets/allenai/soda) (1.19M synthetic everyday dialogues) to turn the story model into a conversational model. See [`Notebooks/09_chat_sft.ipynb`](Notebooks/09_chat_sft.ipynb).
+
+**Why SODA:** among the chat datasets tested, its vocabulary was the closest to TinyStories under our tokenizer: 1.33 tokens/word, against 1.14 for TinyStories and 2.20 for SmolTalk. Every sampled dialogue fits in the 512-token context.
+
+### Chat format
+
+```
+User: Hi! How are you today?
+Bot: I'm doing well, thank you. How about you?<|endoftext|>
+User: I just got a new puppy.
+Bot: Oh, that's great! What kind of puppy do you want?<|endoftext|>
+```
+
+- **Loss on Bot turns only.** User turns are context, with their labels set to `-100`.
+- **`<|endoftext|>` after every Bot reply** teaches the model when to stop. Segments are tokenized separately and the EOS id is inserted directly.
+- **Prompts end in `Bot:` with no trailing space**, so the reply's first token keeps its leading space (`ĠThat's`). Training and inference use exactly the same format.
+- **Cleaning:** dialogues need exactly two speakers who strictly alternate. A trailing unanswered User turn is dropped, and so are dialogues longer than 512 tokens (0.4%). They're dropped rather than truncated so no EOS gets cut off.
+
+### Training
+
+| | Laptop (prototype) | A100 |
+|---|---|---|
+| GPU | GTX 1650, 4 GB | A100, 80 GB |
+| Dialogues | 20k | 200k |
+| Epochs | 1 | 2 |
+| Precision | fp32 | bf16 autocast |
+| Micro-batch | 1,536 tokens × 10 accumulation | 16,384 tokens × 1 |
+
+The notebook chooses these settings from the GPU, so the same notebook runs unchanged on both machines. Shared settings:
+- **Optimizer:** AdamW, lr 1e-4 with 5% warm-up then cosine decay to 1e-5, weight decay 0.1, betas (0.9, 0.95), gradient clipping at 1.0.
+- **Batching:** about 16k tokens per optimizer step. Batches fill up to a **token budget**, with similar-length dialogues grouped together, so only about 2% of tokens are padding.
+- **Loss:** weighted by token across accumulation steps, so every Bot token counts equally.
+
+### Results
+
+**Laptop prototype** (20k dialogues, stopped at step 70 of 255):
+
+| Step | Val loss | Reply to "How was your day?" |
+|---|---|---|
+| 0 (pretrained) | 4.311 | *"I had a lot of fun today." One day, a little boy named Tim and his dog, Spot, went to the park…* |
+| 25 | 2.822 | *I'm good, thank you. I just wanted to have some fun.* |
+| 50 | **2.625** | *It was good. I had a great day.* |
+
+The pretrained model answers and then continues into a TinyStories story. After 50 SFT steps it answers in turn and stops by itself. It doesn't yet keep track of the conversation, though: told *"His name is Max"*, it asks *"What's his name?"*.
+
+**A100 run (200k dialogues):** in progress.
 
 ## Setup
 
